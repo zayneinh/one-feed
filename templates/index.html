@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OneFeed Recommender</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Source+Serif+4:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="mesh"></div>
+
+    <main class="page-shell">
+      <header class="topbar panel">
+        <div class="brand-lockup">
+          <a href="/" class="brand-mark">OneFeed</a>
+          <p class="brand-subtitle">cross-domain recommendations</p>
+        </div>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
+          <span class="theme-toggle-track">
+            <span class="theme-toggle-thumb"></span>
+          </span>
+          <span class="theme-toggle-label">Dark mode</span>
+        </button>
+      </header>
+
+      <form class="app-shell" method="post" id="onboarding-form">
+        <input type="hidden" name="profile_name" value="{{ form_data.profile_name }}">
+        <input type="hidden" name="age_group" value="{{ form_data.age_group }}">
+        <input type="hidden" name="occupation" value="{{ form_data.occupation }}">
+        <input type="hidden" name="discovery_goal" value="{{ form_data.discovery_goal }}">
+        <input type="hidden" name="preferred_duration" value="{{ form_data.preferred_duration }}">
+
+        <section class="onboarding-panel panel" data-step-panel>
+          <div class="step-indicator">
+            <span class="step-dot active" data-step-dot="1">1</span>
+            <span class="step-dot" data-step-dot="2">2</span>
+            <span class="step-dot" data-step-dot="3">3</span>
+          </div>
+
+          <div class="step-screen active" data-step="1">
+            <div class="step-header">
+              <p class="section-kicker">Screen 1</p>
+              <h2>Pick interest tags</h2>
+              <p>Select the topics that should seed the recommendation engine. These become the user profile’s core interest tags.</p>
+            </div>
+
+            <div class="chip-grid">
+              {% for genre in options.genres %}
+                <button type="button" class="choice-chip {% if genre in form_data.favorite_genres %}selected{% endif %}" data-choice-target="favorite_genres" data-choice-value="{{ genre }}">{{ genre }}</button>
+              {% endfor %}
+            </div>
+
+            <div class="chip-grid muted">
+              {% for mood in options.moods %}
+                <button type="button" class="choice-chip subtle {% if mood in form_data.favorite_moods %}selected{% endif %}" data-choice-target="favorite_moods" data-choice-value="{{ mood }}">{{ mood }}</button>
+              {% endfor %}
+            </div>
+
+            <div class="hidden-selects">
+              <select name="favorite_genres" multiple data-hidden-select="favorite_genres">
+                {% for genre in options.genres %}
+                  <option value="{{ genre }}" {% if genre in form_data.favorite_genres %}selected{% endif %}>{{ genre }}</option>
+                {% endfor %}
+              </select>
+              <select name="favorite_moods" multiple data-hidden-select="favorite_moods">
+                {% for mood in options.moods %}
+                  <option value="{{ mood }}" {% if mood in form_data.favorite_moods %}selected{% endif %}>{{ mood }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="step-actions">
+              <div class="selection-summary" data-selection-summary>Tags selected: 0</div>
+              <button type="button" class="nav-button" data-next-step>Continue to formats</button>
+            </div>
+          </div>
+
+          <div class="step-screen" data-step="2">
+            <div class="step-header">
+              <p class="section-kicker">Screen 2</p>
+              <h2>Choose preferred formats</h2>
+              <p>These formats now act as strict filters. If you choose only movies, the feed only shows movies.</p>
+            </div>
+
+            <div class="format-grid">
+              {% for domain in options.domains %}
+                <label class="format-card {% if domain in form_data.favorite_domains %}selected{% endif %}" data-format-card>
+                  <input type="checkbox" name="favorite_domains" value="{{ domain }}" {% if domain in form_data.favorite_domains %}checked{% endif %}>
+                  <span class="format-title">{{ domain }}</span>
+                  <small>Weighted higher in ranking</small>
+                </label>
+              {% endfor %}
+            </div>
+
+            <div class="settings-row">
+              <label>
+                Language
+                <select name="preferred_language">
+                  {% for language in options.languages %}
+                    <option value="{{ language }}" {% if language == form_data.preferred_language %}selected{% endif %}>{{ language }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+
+              <label>
+                Describe what feels relevant
+                <textarea name="query" rows="4">{{ form_data.query }}</textarea>
+              </label>
+            </div>
+
+            <div class="step-actions dual">
+              <button type="button" class="nav-button ghost" data-prev-step>Back</button>
+              <button type="submit" class="nav-button">Generate feed</button>
+            </div>
+          </div>
+
+          <div class="step-screen {% if recommendations %}active{% endif %}" data-step="3">
+            <div class="step-header">
+              <p class="section-kicker">Screen 3</p>
+              <h2>Your cross-domain feed</h2>
+              <p>The feed explains why every item appeared and reacts visibly when you like, skip, or save.</p>
+            </div>
+
+            <div class="feedback-bar panel" id="feedback-bar">
+              <strong>Feed status</strong>
+              <p id="feedback-message">
+                {% if recommendations %}
+                  Feed ready. Tap like, skip, save, or details to see the system react.
+                {% else %}
+                  Finish onboarding to generate the first feed instantly.
+                {% endif %}
+              </p>
+            </div>
+
+            {% if result_meta.language_notice %}
+              <div class="notice-card panel">
+                <strong>Language note</strong>
+                <p>{{ result_meta.language_notice }}</p>
+              </div>
+            {% endif %}
+
+            {% if result_meta.domain_notice %}
+              <div class="notice-card panel">
+                <strong>Format note</strong>
+                <p>{{ result_meta.domain_notice }}</p>
+              </div>
+            {% endif %}
+
+            {% if result_meta.active_sources %}
+              <div class="source-strip panel">
+                {% for source in result_meta.active_sources %}
+                  <span class="source-chip">{{ source }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            {% if recommendations %}
+              <div class="feed-grid" id="feed-grid">
+                {% for item in recommendations %}
+                  <article
+                    class="feed-card panel {% if loop.index > result_meta.initial_visible_count %}hidden-card{% endif %}"
+                    data-card
+                    data-id="{{ item.id }}"
+                    data-domain="{{ item.domain }}"
+                    data-topic="{{ item.topic_tag }}"
+                    data-match="{{ item.match_percentage }}"
+                    data-title="{{ item.title }}"
+                    data-description="{{ item.description }}"
+                    data-language="{{ item.language }}"
+                    data-source="{{ item.source }}"
+                    data-url="{{ item.url }}"
+                    data-why="{{ item.why_pill }}"
+                    data-tags="{{ item.tags|join(',') }}"
+                    data-card-index="{{ loop.index }}"
+                  >
+                    <div class="card-header">
+                      <div class="badge-row">
+                        <span class="domain-pill">{{ item.domain }}</span>
+                        <span class="topic-pill">{{ item.topic_tag }}</span>
+                        <span class="match-pill">{{ item.match_percentage }}%</span>
+                      </div>
+                    </div>
+                    <h3>{{ item.title }}</h3>
+                    <p class="card-meta">{{ item.source }} · {{ item.language }} · {{ item.duration_minutes }} min</p>
+                    <p class="why-pill">{{ item.why_pill }}</p>
+                    <div class="action-row">
+                      <button type="button" class="action-button like" data-action="like">Like</button>
+                      <button type="button" class="action-button skip" data-action="skip">Skip</button>
+                      <button type="button" class="action-button save" data-action="save">Save</button>
+                      <button type="button" class="action-button details" data-action="details">Details</button>
+                    </div>
+                  </article>
+                {% endfor %}
+              </div>
+              {% if recommendations|length > result_meta.initial_visible_count %}
+                <div class="show-more-wrap">
+                  <button type="button" class="nav-button" id="show-more-button">Show more</button>
+                </div>
+              {% endif %}
+            {% else %}
+              <div class="empty-state panel">
+                <h3>No feed yet</h3>
+                <p>Work through the first two screens, then we’ll land here with recommendations immediately.</p>
+              </div>
+            {% endif %}
+          </div>
+        </section>
+      </form>
+    </main>
+
+    <aside class="details-drawer" id="details-drawer" aria-hidden="true">
+      <div class="drawer-backdrop" data-close-drawer></div>
+      <div class="drawer-panel panel">
+        <button type="button" class="drawer-close" data-close-drawer>Close</button>
+        <div class="drawer-content">
+          <p class="section-kicker">Details</p>
+          <h2 id="drawer-title">Recommendation details</h2>
+          <p id="drawer-meta" class="card-meta"></p>
+          <p id="drawer-description" class="drawer-description"></p>
+          <p id="drawer-why" class="why-pill"></p>
+          <a id="drawer-link" href="#" target="_blank" rel="noopener noreferrer" class="drawer-link">Open live source</a>
+
+          <div class="related-block">
+            <h3>Cross-domain related picks</h3>
+            <div id="related-list" class="related-list"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <script>
+      (() => {
+        const form = document.getElementById("onboarding-form");
+        const screens = [...document.querySelectorAll("[data-step]")];
+        const stepDots = [...document.querySelectorAll("[data-step-dot]")];
+        const nextButtons = [...document.querySelectorAll("[data-next-step]")];
+        const prevButtons = [...document.querySelectorAll("[data-prev-step]")];
+        const hiddenSelects = [...document.querySelectorAll("[data-hidden-select]")];
+        const chips = [...document.querySelectorAll("[data-choice-target]")];
+        const summary = document.querySelector("[data-selection-summary]");
+        const feedbackMessage = document.getElementById("feedback-message");
+        const cards = [...document.querySelectorAll("[data-card]")];
+        const showMoreButton = document.getElementById("show-more-button");
+        const drawer = document.getElementById("details-drawer");
+        const drawerTitle = document.getElementById("drawer-title");
+        const drawerMeta = document.getElementById("drawer-meta");
+        const drawerDescription = document.getElementById("drawer-description");
+        const drawerWhy = document.getElementById("drawer-why");
+        const drawerLink = document.getElementById("drawer-link");
+        const relatedList = document.getElementById("related-list");
+        const feedbackStoreKey = "onefeed-profile";
+        const themeToggle = document.getElementById("theme-toggle");
+        const themeStorageKey = "onefeed-theme";
+
+        let currentStep = cards.length ? 3 : 1;
+        let visibleCardCount = {{ result_meta.initial_visible_count or 8 }};
+        const profileState = JSON.parse(localStorage.getItem(feedbackStoreKey) || '{"likedTopics":{},"likedDomains":{},"skippedIds":[],"savedIds":[]}');
+
+        function syncSummary() {
+          const selectedCount = chips.filter((chip) => chip.classList.contains("selected")).length;
+          if (summary) summary.textContent = `Tags selected: ${selectedCount}`;
+        }
+
+        function syncHiddenSelect(target) {
+          const select = hiddenSelects.find((element) => element.dataset.hiddenSelect === target);
+          if (!select) return;
+          const selectedValues = chips
+            .filter((chip) => chip.dataset.choiceTarget === target && chip.classList.contains("selected"))
+            .map((chip) => chip.dataset.choiceValue);
+          [...select.options].forEach((option) => {
+            option.selected = selectedValues.includes(option.value);
+          });
+        }
+
+        function showStep(step) {
+          currentStep = step;
+          screens.forEach((screen) => screen.classList.toggle("active", Number(screen.dataset.step) === step));
+          stepDots.forEach((dot) => dot.classList.toggle("active", Number(dot.dataset.stepDot) === step));
+        }
+
+        chips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            chip.classList.toggle("selected");
+            syncHiddenSelect(chip.dataset.choiceTarget);
+            syncSummary();
+          });
+        });
+
+        nextButtons.forEach((button) => button.addEventListener("click", () => showStep(Math.min(currentStep + 1, 3))));
+        prevButtons.forEach((button) => button.addEventListener("click", () => showStep(Math.max(currentStep - 1, 1))));
+
+        document.querySelectorAll("[data-format-card]").forEach((card) => {
+          const checkbox = card.querySelector("input[type='checkbox']");
+          checkbox.addEventListener("change", () => card.classList.toggle("selected", checkbox.checked));
+        });
+
+        function saveProfileState() {
+          localStorage.setItem(feedbackStoreKey, JSON.stringify(profileState));
+        }
+
+        function updateFeedback(message) {
+          if (feedbackMessage) feedbackMessage.textContent = message;
+        }
+
+        function rerankCards() {
+          const feedGrid = document.getElementById("feed-grid");
+          if (!feedGrid) return;
+          const orderedCards = [...cards].sort((a, b) => {
+            const aTopic = a.dataset.topic;
+            const bTopic = b.dataset.topic;
+            const aDomain = a.dataset.domain;
+            const bDomain = b.dataset.domain;
+            const aBoost = (profileState.likedTopics[aTopic] || 0) * 3 + (profileState.likedDomains[aDomain] || 0) * 2;
+            const bBoost = (profileState.likedTopics[bTopic] || 0) * 3 + (profileState.likedDomains[bDomain] || 0) * 2;
+            const aSkipPenalty = profileState.skippedIds.includes(a.dataset.id) ? 10 : 0;
+            const bSkipPenalty = profileState.skippedIds.includes(b.dataset.id) ? 10 : 0;
+            return (Number(b.dataset.match) + bBoost - bSkipPenalty) - (Number(a.dataset.match) + aBoost - aSkipPenalty);
+          });
+          orderedCards.forEach((card) => feedGrid.appendChild(card));
+          updateVisibleCards();
+        }
+
+        function updateVisibleCards() {
+          cards.forEach((card, index) => {
+            card.classList.toggle("hidden-card", index >= visibleCardCount);
+          });
+          if (showMoreButton) {
+            showMoreButton.style.display = visibleCardCount >= cards.length ? "none" : "inline-flex";
+          }
+        }
+
+        function applyTheme(theme) {
+          document.body.dataset.theme = theme;
+          const label = themeToggle?.querySelector(".theme-toggle-label");
+          if (label) {
+            label.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+          }
+        }
+
+        function relatedCards(currentCard) {
+          return cards
+            .filter((card) => card.dataset.id !== currentCard.dataset.id && card.dataset.domain !== currentCard.dataset.domain)
+            .filter((card) => card.dataset.topic === currentCard.dataset.topic || card.dataset.tags.includes(currentCard.dataset.topic))
+            .slice(0, 3);
+        }
+
+        cards.forEach((card) => {
+          const id = card.dataset.id;
+          if (profileState.savedIds.includes(id)) card.classList.add("saved-state");
+          if (profileState.skippedIds.includes(id)) card.classList.add("skipped-state");
+
+          card.querySelectorAll("[data-action]").forEach((button) => {
+            button.addEventListener("click", () => {
+              const action = button.dataset.action;
+              const topic = card.dataset.topic;
+              const domain = card.dataset.domain;
+
+              if (action === "like") {
+                card.classList.remove("skipped-state");
+                card.classList.add("liked-state");
+                profileState.likedTopics[topic] = (profileState.likedTopics[topic] || 0) + 1;
+                profileState.likedDomains[domain] = (profileState.likedDomains[domain] || 0) + 1;
+                profileState.skippedIds = profileState.skippedIds.filter((value) => value !== id);
+                updateFeedback(`You liked a ${domain.toLowerCase()} about ${topic} — boosting similar content across all formats.`);
+                saveProfileState();
+                rerankCards();
+              }
+
+              if (action === "skip") {
+                card.classList.remove("liked-state");
+                card.classList.add("skipped-state");
+                if (!profileState.skippedIds.includes(id)) profileState.skippedIds.push(id);
+                profileState.likedDomains[domain] = Math.max((profileState.likedDomains[domain] || 0) - 1, 0);
+                updateFeedback(`You skipped a ${domain.toLowerCase()} card — reducing similar ${domain.toLowerCase()} weight in the feed.`);
+                saveProfileState();
+                rerankCards();
+              }
+
+              if (action === "save") {
+                card.classList.toggle("saved-state");
+                if (profileState.savedIds.includes(id)) {
+                  profileState.savedIds = profileState.savedIds.filter((value) => value !== id);
+                  updateFeedback(`Removed ${topic} from saved items.`);
+                } else {
+                  profileState.savedIds.push(id);
+                  updateFeedback(`Saved ${topic} for later without changing recommendation scores.`);
+                }
+                saveProfileState();
+              }
+
+              if (action === "details") {
+                drawer.classList.add("open");
+                drawer.setAttribute("aria-hidden", "false");
+                drawerTitle.textContent = card.dataset.title;
+                drawerMeta.textContent = `${card.dataset.source} · ${card.dataset.language} · ${card.dataset.domain}`;
+                drawerDescription.textContent = card.dataset.description;
+                drawerWhy.textContent = card.dataset.why;
+                drawerLink.href = card.dataset.url || "#";
+                relatedList.innerHTML = "";
+                relatedCards(card).forEach((relatedCard) => {
+                  const item = document.createElement("button");
+                  item.type = "button";
+                  item.className = "related-card";
+                  item.textContent = `${relatedCard.dataset.domain} · ${relatedCard.dataset.title}`;
+                  item.addEventListener("click", () => relatedCard.querySelector("[data-action='details']").click());
+                  relatedList.appendChild(item);
+                });
+                updateFeedback(`Details opened for ${card.dataset.topic} — surfacing related content across other formats.`);
+              }
+            });
+          });
+        });
+
+        document.querySelectorAll("[data-close-drawer]").forEach((button) => {
+          button.addEventListener("click", () => {
+            drawer.classList.remove("open");
+            drawer.setAttribute("aria-hidden", "true");
+          });
+        });
+
+        if (showMoreButton) {
+          showMoreButton.addEventListener("click", () => {
+            visibleCardCount = Math.min(visibleCardCount + 4, cards.length);
+            updateVisibleCards();
+            updateFeedback(`Loaded more recommendations. Showing ${visibleCardCount} items in the feed.`);
+          });
+        }
+
+        if (themeToggle) {
+          const initialTheme = localStorage.getItem(themeStorageKey) || "light";
+          applyTheme(initialTheme);
+          themeToggle.addEventListener("click", () => {
+            const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
+            localStorage.setItem(themeStorageKey, nextTheme);
+            applyTheme(nextTheme);
+          });
+        }
+
+        syncSummary();
+        showStep(currentStep);
+        rerankCards();
+        updateVisibleCards();
+      })();
+    </script>
+  </body>
+</html>
